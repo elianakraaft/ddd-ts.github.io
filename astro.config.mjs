@@ -1,6 +1,7 @@
 import { defineConfig } from "astro/config";
 import starlight from "@astrojs/starlight";
 import rehypeExternalLinks from "rehype-external-links";
+import remarkGfm from "remark-gfm";
 
 export default defineConfig({
   site: "https://ddd-ts.dev",
@@ -8,6 +9,8 @@ export default defineConfig({
   // prevents the new page from getting a reference to ours (security) and
   // tells crawlers we don't endorse the target.
   markdown: {
+    gfm: true,
+    remarkPlugins: [remarkGfm],
     rehypePlugins: [
       [
         rehypeExternalLinks,

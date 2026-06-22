@@ -52,12 +52,36 @@ const u = new User({
 u.serialize(); // { name: "Ada", address: { city: "London", zip: "NW1" } }
 ```
 
-## Choices and discriminated unions
+## Types
+
+The built-in constructors you compose a shape from.
+
+### Choice
 
 ```ts
-import { Choice, DiscriminatedUnion } from "@ddd-ts/shape";
+import { Choice } from "@ddd-ts/shape";
 
 class Status extends Choice(["draft", "published", "archived"] as const) {}
+```
+
+### Dict
+
+`Dict` maps a set of keys to shapes and (de)serializes each field by key. It is
+the object form behind `Shape`, so `Shape({...})` *is* `Dict({...})`. Reach for
+`Dict` directly when you want to extend it with a base class or read its `$of`.
+
+```ts
+import { Dict } from "@ddd-ts/shape";
+
+class Point extends Dict({ x: Number, y: Number }) {}
+
+new Point({ x: 1, y: 2 }).serialize(); // { x: 1, y: 2 }
+```
+
+### DiscriminatedUnion
+
+```ts
+import { DiscriminatedUnion, Shape } from "@ddd-ts/shape";
 
 class Email extends Shape({ kind: "email", value: String }) {}
 class Sms   extends Shape({ kind: "sms",   value: String }) {}
@@ -68,7 +92,48 @@ class Notification extends DiscriminatedUnion("kind", [Email, Sms]) {}
 `DiscriminatedUnion` produces a parser whose return type is the narrowed
 member of the union, based on the discriminator value.
 
-## Mappings (typed records)
+### Either
+
+When the members do not share a discriminator field of their own, `Either`
+wraps a set of named shapes and adds a `_key` to the serialized output to
+remember which branch was taken. Instances expose a `.match(...)` method to
+fold over the branches.
+
+```ts
+import { Either, Shape } from "@ddd-ts/shape";
+
+class Card extends Shape({ last4: String }) {}
+class Iban extends Shape({ iban: String }) {}
+
+class PaymentMethod extends Either({ card: Card, iban: Iban }) {}
+
+const pm = new PaymentMethod(new Card({ last4: "4242" }));
+pm.serialize(); // { _key: "card", last4: "4242" }
+
+const label = pm.match({
+  card: (c) => `card ending ${c.last4}`,
+  iban: (i) => i.iban,
+});
+```
+
+`.match` is exhaustive by default. You can also pass a partial matcher with a
+trailing fallback, or use a `_` catch-all key.
+
+### Literal
+
+`Literal` declares a single constant `string` or `number`. It always
+serializes and deserializes to that exact value, which is handy as a tag inside
+a discriminated union.
+
+```ts
+import { Literal } from "@ddd-ts/shape";
+
+class Email extends Literal("email") {}
+
+new Email("email").serialize(); // "email"
+```
+
+### Mapping
 
 ```ts
 import { Mapping } from "@ddd-ts/shape";
@@ -78,7 +143,80 @@ class Translations extends Shape({
 }) {}
 ```
 
-## Inline `Class()`
+### Multiple
+
+`Multiple` declares an ordered list of a single shape. Instances behave like an
+array: they are iterable and expose the usual `Array` methods (`map`, `filter`,
+`reduce`, `find`, `push`, `at`, `length`, …) directly. Deserialization errors
+are annotated with the failing index.
+
+```ts
+import { Multiple, Shape } from "@ddd-ts/shape";
+
+class Tags extends Multiple(String) {}
+
+const tags = new Tags(["urgent", "billing"]);
+tags.map((t) => t.toUpperCase()); // ["URGENT", "BILLING"]
+tags.serialize(); // ["urgent", "billing"]
+```
+
+The same shorthand works inline, with an array literal:
+
+```ts
+class Order extends Shape({
+  lines: [{ sku: String, qty: Number }], // a list of line items
+}) {}
+```
+
+### Nothing
+
+`Nothing` is a shape that carries no data. Its inferred type is `void` and it
+serializes to `undefined`. It is useful for event payloads or value objects
+that exist purely as a marker.
+
+```ts
+import { Nothing } from "@ddd-ts/shape";
+
+class AccountClosed extends Nothing() {}
+
+new AccountClosed().serialize(); // undefined
+```
+
+### Optional
+
+`Optional` wraps any shape so the field may be absent. It serializes to
+`undefined` when no value is set, and instances expose a `.match({ some, none })`
+helper to handle both cases.
+
+```ts
+import { Optional, Shape } from "@ddd-ts/shape";
+
+class Profile extends Shape({
+  name: String,
+  avatarUrl: Optional(String),
+}) {}
+
+const p = new Profile({ name: "Ada", avatarUrl: undefined });
+p.serialize(); // { name: "Ada", avatarUrl: undefined }
+```
+
+### Primitive
+
+The `String` / `Number` / `Boolean` / `Date` shorthand is sugar over
+`Primitive`. Use it directly when you want a standalone value-object class
+exposing a `.value`. It also handles `Date` parsing from a serialized string.
+
+```ts
+import { Primitive } from "@ddd-ts/shape";
+
+class Score extends Primitive(Number) {}
+
+const s = new Score(42);
+s.value;       // 42
+s.serialize(); // 42
+```
+
+### Class
 
 Sometimes you already have a class that knows how to serialize itself (for
 example, a value object with custom logic). Use `Class(...)` to plug it into a
