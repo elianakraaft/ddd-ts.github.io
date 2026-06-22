@@ -3,12 +3,7 @@ title: "@ddd-ts/types"
 description: Tiny shared utility types used by the rest of the toolchain.
 ---
 
-`@ddd-ts/types` is the smallest package in the monorepo. It only exports two
-type aliases, used everywhere else in the toolchain.
-
-```ts
-import type { Constructor, AbstractConstructor } from "@ddd-ts/types";
-```
+`@ddd-ts/types` is a utility types package: it exports two type aliases, `Constructor` and `AbstractConstructor`.
 
 ## `Constructor<T, P>`
 
